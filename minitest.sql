@@ -50,51 +50,97 @@ INSERT INTO Student VALUES
 ('S00007','Nguyen Mai','Female','2003-07-07','ACC'),
 ('S00008','Tran Phuc','Male','2003-09-09','IT');
 
+INSERT INTO Course VALUES ('C00001', 'Database Systems', 3);
+
+INSERT INTO Enrollment VALUES 
+('S00001', 'C00001', 8.5),
+('S00002', 'C00001', 9.5),
+('S00005', 'C00001', 9.5);
 
 -- Phần A
 -- Câu 1
-CREATE VIEW ViewStudentBasic AS (
-	select FullName, DeptName
-    from Student
-    join Department on Student.DeptID = Department.DeptID
-);
-select * from ViewStudentBasic;
+CREATE VIEW ViewStudentBasic AS 
+SELECT s.FullName, d.DeptName
+FROM Student s
+JOIN Department d ON s.DeptID = d.DeptID;
+
+SELECT * FROM ViewStudentBasic;
 
 -- Cau 2
 CREATE INDEX idxFullName ON Student (FullName);
 
 -- Câu 3
 DELIMITER //
-CREATE PROCEDUCE GetStudentsIT()
+CREATE PROCEDURE GetStudentsIT()
 BEGIN 
-	select FullName, DeptName
-    from Student
-    join Department on Student.DeptID = Department.DeptID
-	where DeptName = 'Information Technology';
-END;
+    SELECT s.FullName, d.DeptName
+    FROM Student s
+    JOIN Department d ON s.DeptID = d.DeptID
+    WHERE s.DeptID = 'IT';
+END //
 DELIMITER ;
 
 CALL GetStudentsIT();
 -- Cau 4
 
-CREATE VIEW ViewStudentCountByDept AS(
-	select DeptName, count(StudentID) as TotalStudents
-    from Student
-    join Department on Student.DeptID = Department.DeptID
-    group by DeptName
-);
+CREATE VIEW ViewStudentCountByDept AS
+SELECT d.DeptName, COUNT(s.StudentID) AS TotalStudents
+FROM Department d
+JOIN Student s ON d.DeptID = s.DeptID
+GROUP BY d.DeptName;
 
-select * from ViewStudentCountByDept
-order by TotalStudents desc
-limit 1;
+SELECT * FROM ViewStudentCountByDept
+ORDER BY TotalStudents DESC
+LIMIT 1;
 
 -- Câu 5
 DELIMITER //
-CREATE PROCEDUCE GetTopScoreStudent(
-	IN varCourseID VARCHAR(6)
+CREATE PROCEDURE GetTopScoreStudent(
+    IN varCourseID VARCHAR(6)
 )
 BEGIN 
-	select StudentID, FullName, CourseName, Score
-    from Enrollment
-END;
+    SELECT s.StudentID, s.FullName, c.CourseName, e.Score
+    FROM Enrollment e
+    JOIN Student s ON e.StudentID = s.StudentID
+    JOIN Course c ON e.CourseID = c.CourseID
+    WHERE e.CourseID = varCourseID 
+    AND e.Score = (
+        SELECT MAX(Score) 
+        FROM Enrollment 
+        WHERE CourseID = varCourseID
+    );
+END //
 DELIMITER ;
+
+CALL GetTopScoreStudent('C00001');
+
+-- PHẦN C
+-- a
+CREATE OR REPLACE VIEW ViewITEnrollmentDB AS
+SELECT e.StudentID, s.FullName, s.DeptID, e.CourseID, e.Score
+FROM Enrollment e
+JOIN Student s ON e.StudentID = s.StudentID
+WHERE s.DeptID = 'IT' AND e.CourseID = 'C00001'
+WITH CHECK OPTION;
+-- b
+DELIMITER //
+CREATE PROCEDURE UpdateScoreITDB(
+    IN varStudentID VARCHAR(6),
+    INOUT inoutNewScore DECIMAL(4,2)
+)
+BEGIN
+    IF inoutNewScore > 10 THEN
+        SET inoutNewScore = 10;
+    END IF;
+    UPDATE ViewITEnrollmentDB
+    SET Score = inoutNewScore
+    WHERE StudentID = varStudentID;
+    
+END //
+DELIMITER ;
+
+-- c
+SET @currentScore = 15; 
+CALL UpdateScoreITDB('S00001', @currentScore);
+SELECT @currentScore AS FinalScore;
+SELECT * FROM ViewITEnrollmentDB WHERE StudentID = 'S00001';
